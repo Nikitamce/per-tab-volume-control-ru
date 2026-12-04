@@ -31,6 +31,49 @@
     let currentGain = 1.0;
     let announcedActive = false;
 
+    const debugStats = {
+        audioCtxCreated: 0,
+        audioCtorCalls: 0,
+        connectCalls: 0,
+        connectTargets: {}
+    };
+
+    function flushDebugStats() {
+        try {
+            if (document.documentElement) {
+                document.documentElement.dataset.vcDebug = JSON.stringify(debugStats);
+            }
+        } catch {
+            // Ignore
+        }
+    }
+
+    try {
+        for (const key of ['AudioContext', 'webkitAudioContext']) {
+            const Orig = window[key];
+            if (typeof Orig === 'function') {
+                window[key] = new Proxy(Orig, {
+                    construct(target, args, newTarget) {
+                        debugStats.audioCtxCreated += 1;
+                        flushDebugStats();
+                        return Reflect.construct(target, args, newTarget);
+                    }
+                });
+            }
+        }
+        if (typeof window.Audio === 'function') {
+            window.Audio = new Proxy(window.Audio, {
+                construct(target, args, newTarget) {
+                    debugStats.audioCtorCalls += 1;
+                    flushDebugStats();
+                    return Reflect.construct(target, args, newTarget);
+                }
+            });
+        }
+    } catch {
+        // Ignore proxy errors
+    }
+
     function getOrCreateMasterGain(ctx, destination) {
         let masterGain = contextGainMap.get(ctx);
         if (masterGain) {
@@ -58,6 +101,11 @@
     }
 
     const hookedConnect = function connect(destination, ...rest) {
+        debugStats.connectCalls += 1;
+        const targetName = destination?.constructor?.name || typeof destination;
+        debugStats.connectTargets[targetName] = (debugStats.connectTargets[targetName] || 0) + 1;
+        flushDebugStats();
+
         const ctx = this.context;
         if (destination && ctx && (destination === ctx.destination || destination instanceof AudioDestinationCtor)) {
             if (typeof ctx.createGain === 'function') {

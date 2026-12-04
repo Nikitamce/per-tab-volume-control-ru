@@ -1102,10 +1102,19 @@ async function handleCopyDiagnostics() {
                             lastAppliedVolume: sd?.lastAppliedVolume
                         });
                     });
+                    let mainWorldDebug = null;
+                    try {
+                        if (document.documentElement?.dataset?.vcDebug) {
+                            mainWorldDebug = JSON.parse(document.documentElement.dataset.vcDebug);
+                        }
+                    } catch {
+                        mainWorldDebug = document.documentElement?.dataset?.vcDebug || null;
+                    }
                     return {
                         url: window.location.href,
                         isTop: window.self === window.top,
                         vcLoaded: Boolean(vc),
+                        mainWorldDebug,
                         state: state ? {
                             extensionEnabled: state.extensionEnabled,
                             currentVolumePercent: state.currentVolumePercent,
