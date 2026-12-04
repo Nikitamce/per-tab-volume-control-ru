@@ -354,11 +354,6 @@ window.VolumeControl = window.VolumeControl || {};
         const observedVolume = representativeMediaState
             ? representativeMediaState.volume
             : State.currentVolumePercent;
-
-        if (status === 'no-media' && State.webAudioActive) {
-            status = 'active';
-            statusDetail = null;
-        }
         const reportedVolume = window.VolumeControl.VolumeOwnership?.isManaged?.()
             ? State.currentVolumePercent
             : (shouldUseLiveMediaState ? observedVolume : State.currentVolumePercent);

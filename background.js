@@ -2139,6 +2139,20 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
     }
 
+    if (message.type === Messages.GET_DIAGNOSTICS_INFO) {
+        if (isContentScriptSender(sender)) {
+            return;
+        }
+        sendResponse({
+            mediaCorsStats: {
+                webRequestAvailable: mediaCorsStats.webRequestAvailable,
+                patchedCount: mediaCorsStats.patchedCount,
+                recentPatchedHosts: mediaCorsStats.recentPatchedHosts.slice()
+            }
+        });
+        return;
+    }
+
     if (message.type === Messages.SET_GLOBAL_BALANCE) {
         if (isContentScriptSender(sender)) {
             return;
@@ -2378,6 +2392,26 @@ browser.commands?.onCommand?.addListener((command) => {
  * This allows Web Audio amplification (>100%) on sites whose CDN omits CORS headers
  * (such as VK voice messages on userapi.com / vkuseraudio.net).
  */
+const mediaCorsStats = {
+    webRequestAvailable: false,
+    patchedCount: 0,
+    recentPatchedHosts: []
+};
+
+function recordPatchedCorsHost(url) {
+    try {
+        const host = new URL(url).host;
+        if (host && !mediaCorsStats.recentPatchedHosts.includes(host)) {
+            mediaCorsStats.recentPatchedHosts.push(host);
+            if (mediaCorsStats.recentPatchedHosts.length > 10) {
+                mediaCorsStats.recentPatchedHosts.shift();
+            }
+        }
+    } catch {
+        // Ignore invalid URL
+    }
+}
+
 function setupMediaCorsHeaderSupport() {
     if (!browser.webRequest?.onBeforeSendHeaders || !browser.webRequest?.onHeadersReceived) {
         return;
@@ -2425,6 +2459,19 @@ function setupMediaCorsHeaderSupport() {
                 });
                 filtered.push({ name: 'Access-Control-Allow-Origin', value: origin });
                 filtered.push({ name: 'Access-Control-Allow-Credentials', value: 'true' });
+
+                const varyHeader = filtered.find((h) => h.name && h.name.toLowerCase() === 'vary');
+                if (varyHeader) {
+                    const parts = String(varyHeader.value || '').split(',').map((s) => s.trim().toLowerCase());
+                    if (!parts.includes('origin') && !parts.includes('*')) {
+                        varyHeader.value = varyHeader.value ? `${varyHeader.value}, Origin` : 'Origin';
+                    }
+                } else {
+                    filtered.push({ name: 'Vary', value: 'Origin' });
+                }
+
+                mediaCorsStats.patchedCount += 1;
+                recordPatchedCorsHost(details.url);
                 return { responseHeaders: filtered };
             },
             filter,
@@ -2436,6 +2483,7 @@ function setupMediaCorsHeaderSupport() {
         };
         browser.webRequest.onCompleted?.addListener(clearOrigin, filter);
         browser.webRequest.onErrorOccurred?.addListener(clearOrigin, filter);
+        mediaCorsStats.webRequestAvailable = true;
     } catch (err) {
         console.warn('Media CORS header support unavailable:', err);
     }

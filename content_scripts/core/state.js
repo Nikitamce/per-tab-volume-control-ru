@@ -27,7 +27,6 @@ window.VolumeControl.State = {
     currentCompressionRatio: window.VolumeControl.DEFAULT_COMPRESSOR_RATIO,
     currentCompressionKnee: window.VolumeControl.DEFAULT_COMPRESSOR_KNEE,
     extensionEnabled: true,
-    webAudioActive: false,
 
     // Tracks whether settings came from tab session state versus extension defaults
     monoHasBeenSet: false,

@@ -866,6 +866,14 @@ window.VolumeControl.Main = {};
                     // is ACTIVE and routed (never entered passthrough) gets it back, or a
                     // detached player would stay unwatched until the next playing event.
                     scheduleActiveElementVerification(element, stateData);
+                } else if (
+                    !element?.isConnected &&
+                    !stateData?.isActive?.() &&
+                    !stateData?.isTransitioning?.() &&
+                    hasUsableMediaSource(element) &&
+                    isElementPotentiallyPlaying(element)
+                ) {
+                    setupElement(element, { fromPlayingEvent: true, allowDisconnected: true });
                 }
             });
         }
@@ -885,13 +893,11 @@ window.VolumeControl.Main = {};
 
         if (!nextEnabled) {
             disableExtensionProcessing();
-            syncWebAudioGain();
             log('[Main] Extension sound control disabled');
             return;
         }
 
         enableExtensionProcessing();
-        syncWebAudioGain();
         log('[Main] Extension sound control enabled');
     }
 
@@ -1973,7 +1979,7 @@ window.VolumeControl.Main = {};
             if (element.seeking) {
                 verbose(`[Main] ${elementInfo} seeking — will retry setup on 'playing'`);
                 addScopedOnceListener(element, stateData, 'setup', 'seeking-retry', 'playing', () => {
-                    setupElement(element, { fromPlayingEvent: true });
+                    setupElement(element, { fromPlayingEvent: true, allowDisconnected: !element.isConnected });
                 });
             }
 
@@ -3256,7 +3262,7 @@ window.VolumeControl.Main = {};
         // A retry is best-effort by definition; a failure here must not surface as an
         // unhandled rejection, and the attempt budget already bounds how often we try.
         void Promise.resolve()
-            .then(() => setupElement(element, { fromPlayingEvent: true }))
+            .then(() => setupElement(element, { fromPlayingEvent: true, allowDisconnected: !element.isConnected }))
             .catch((error) => {
                 verbose(`[Main] Capture recovery attempt failed: ${error?.message || error}`);
             });
@@ -3379,7 +3385,7 @@ window.VolumeControl.Main = {};
                 // A lost capture is revisited here too, on the timer's backoff. When it starts a
                 // setup the call below finds the element already SETTING_UP.
                 reviveNativeOnlyAfterCaptureLoss(element, stateManager.get(element));
-                setupElement(element, { fromPlayingEvent: true });
+                setupElement(element, { fromPlayingEvent: true, allowDisconnected: !element.isConnected });
                 schedulePlaybackStatusNotify();
             },
             pause: () => {
@@ -3601,7 +3607,10 @@ window.VolumeControl.Main = {};
                 }
 
                 if (hasUsableMediaSource(element)) {
-                    setupElement(element, { fromPlayingEvent: isElementPotentiallyPlaying(element) });
+                    setupElement(element, {
+                        fromPlayingEvent: isElementPotentiallyPlaying(element),
+                        allowDisconnected: !element.isConnected
+                    });
                 }
             },
             emptied: () => {
@@ -3697,11 +3706,9 @@ window.VolumeControl.Main = {};
         );
 
         if (State.extensionEnabled === false) {
-            syncWebAudioGain();
             log(`[Main] Saved volume ${volumePercent}% while extension sound control is disabled`);
             return;
         }
-        syncWebAudioGain();
         
         let activeCount = 0;
         let corsCount = 0;
@@ -3863,11 +3870,9 @@ window.VolumeControl.Main = {};
         State.muteHasBeenSet = State.currentMutedState;
 
         if (State.extensionEnabled === false) {
-            syncWebAudioGain();
             log(`[Main] Saved mute state while extension sound control is disabled: muted=${State.currentMutedState}`);
             return;
         }
-        syncWebAudioGain();
 
         // Native mute needs no audio graph, so every tracked element takes the command,
         // including autoplay media whose capture is still waiting for a user gesture.
@@ -3989,29 +3994,12 @@ window.VolumeControl.Main = {};
     /**
      * Initialize the extension
      */
-    function syncWebAudioGain() {
-        const State = getState();
-        const gain = State.extensionEnabled === false
-            ? 1.0
-            : (State.currentMutedState ? 0 : Math.max(0, Math.min(20, (State.currentVolumePercent ?? 100) / 100)));
-        try {
-            document.dispatchEvent(new CustomEvent('__vc_webaudio_set_gain', { detail: gain }));
-        } catch {
-            // Ignore
-        }
-    }
-
     function initialize() {
         log('[Main] Initializing Volume Control Extension');
 
         const MediaDetector = getMediaDetector();
         const State = getState();
 
-        document.addEventListener('__vc_webaudio_active', () => {
-            State.webAudioActive = true;
-            syncWebAudioGain();
-            window.VolumeControl.notifyPopupOfStatusChange?.();
-        }, { passive: true });
         document.addEventListener('__vc_page_media_source', (event) => {
             const mediaEl = event?.detail;
             if (mediaEl instanceof HTMLMediaElement) {
@@ -4021,11 +4009,6 @@ window.VolumeControl.Main = {};
                 }
             }
         }, { passive: true });
-        try {
-            document.dispatchEvent(new CustomEvent('__vc_webaudio_ping'));
-        } catch {
-            // Ignore
-        }
 
         // Start media detection
         if (MediaDetector) {

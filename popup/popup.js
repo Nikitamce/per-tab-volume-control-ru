@@ -1077,12 +1077,25 @@ function handleDefaultBalancePreferenceChange(commitImmediately = false) {
 async function handleCopyDiagnostics() {
     const btn = document.getElementById('copy-diagnostics-button');
     const report = {
+        extensionVersion: browser.runtime.getManifest?.().version || 'unknown',
         timestamp: new Date().toISOString(),
         tabId: currentTabId,
         siteKey: currentTabSiteKey,
+        siteDisabled: Boolean(currentTabSiteKey && Protocol.isSiteDisabled(currentTabSiteKey, extensionPreferences.disabledSites)),
+        globalEnabled: extensionPreferences.extensionEnabled !== false,
+        mediaCorsStats: null,
         popupStatus: latestStatusSnapshot,
         frames: []
     };
+
+    try {
+        const bgDiag = await browser.runtime.sendMessage({ type: PopupMessages.GET_DIAGNOSTICS_INFO });
+        if (bgDiag?.mediaCorsStats) {
+            report.mediaCorsStats = bgDiag.mediaCorsStats;
+        }
+    } catch {
+        // Ignore if background diagnostics unavailable
+    }
 
     try {
         if (currentTabId) {
@@ -1092,21 +1105,43 @@ async function handleCopyDiagnostics() {
                     const vc = window.VolumeControl;
                     const state = vc?.State;
                     const stateManager = vc?.elementStateManager;
-                    const domMedia = Array.from(document.querySelectorAll('video, audio')).map((el) => ({
-                        tag: el.tagName,
-                        id: el.id || '',
-                        className: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
-                        isConnected: el.isConnected,
-                        paused: el.paused,
-                        ended: el.ended,
-                        muted: el.muted,
-                        volume: el.volume,
-                        currentTime: Number(el.currentTime?.toFixed?.(2) ?? 0),
-                        readyState: el.readyState,
-                        src: (el.currentSrc || el.src || '').slice(0, 120),
-                        hasSrcObject: Boolean(el.srcObject),
-                        crossOrigin: el.crossOrigin
-                    }));
+
+                    const collectMedia = (root, inShadowDom = false, out = [], seen = new Set()) => {
+                        if (!root) return out;
+                        try {
+                            root.querySelectorAll('video, audio').forEach((el) => {
+                                if (seen.has(el)) return;
+                                seen.add(el);
+                                out.push({
+                                    tag: el.tagName,
+                                    id: el.id || '',
+                                    className: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
+                                    inShadowDom,
+                                    isConnected: el.isConnected,
+                                    paused: el.paused,
+                                    ended: el.ended,
+                                    muted: el.muted,
+                                    volume: el.volume,
+                                    currentTime: Number(el.currentTime?.toFixed?.(2) ?? 0),
+                                    readyState: el.readyState,
+                                    src: (el.currentSrc || el.src || '').slice(0, 120),
+                                    hasSrcObject: Boolean(el.srcObject),
+                                    crossOrigin: el.crossOrigin ?? null,
+                                    pageOwned: el.getAttribute?.('data-vc-page-audio') === '1'
+                                });
+                            });
+                            const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, null);
+                            let node;
+                            while ((node = walker.nextNode())) {
+                                if (node.shadowRoot) {
+                                    collectMedia(node.shadowRoot, true, out, seen);
+                                }
+                            }
+                        } catch {}
+                        return out;
+                    };
+
+                    const domMedia = collectMedia(document.body || document.documentElement, false);
                     const tracked = [];
                     stateManager?.elements?.forEach?.((sd, el) => {
                         tracked.push({
@@ -1145,12 +1180,12 @@ async function handleCopyDiagnostics() {
                             currentVolumePercent: state.currentVolumePercent,
                             volumeHasBeenSet: state.volumeHasBeenSet,
                             currentMutedState: state.currentMutedState,
-                            webAudioActive: Boolean(state.webAudioActive),
                             sharedAudioContextState: state.sharedAudioContext?.state || null
                         } : null,
                         domMedia,
                         tracked,
-                        recentDiagnostics: vc?.getRecentDiagnostics?.() || []
+                        recentDiagnostics: vc?.getRecentDiagnostics?.() || [],
+                        recentVolumeEvents: vc?.getRecentVolumeEvents?.() || []
                     };
                 }
             });
