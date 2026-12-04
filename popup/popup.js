@@ -1111,6 +1111,7 @@ async function handleCopyDiagnostics() {
                             currentVolumePercent: state.currentVolumePercent,
                             volumeHasBeenSet: state.volumeHasBeenSet,
                             currentMutedState: state.currentMutedState,
+                            webAudioActive: Boolean(state.webAudioActive),
                             sharedAudioContextState: state.sharedAudioContext?.state || null
                         } : null,
                         domMedia,

@@ -58,9 +58,9 @@
     }
 
     const hookedConnect = function connect(destination, ...rest) {
-        if (destination && destination instanceof AudioDestinationCtor) {
-            const ctx = this.context;
-            if (ctx && typeof ctx.createGain === 'function') {
+        const ctx = this.context;
+        if (destination && ctx && (destination === ctx.destination || destination instanceof AudioDestinationCtor)) {
+            if (typeof ctx.createGain === 'function') {
                 const existing = contextGainMap.get(ctx);
                 if (this !== existing) {
                     const masterGain = getOrCreateMasterGain(ctx, destination);
