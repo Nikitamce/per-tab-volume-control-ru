@@ -42,10 +42,69 @@
     const debugStats = {
         audioCtxCreated: 0,
         audioCtorCalls: 0,
+        createElementAudioCalls: 0,
+        corsSetCount: 0,
+        corsFallbackCount: 0,
         pageMediaSources: 0,
         connectCalls: 0,
         connectTargets: {}
     };
+
+    const preparedAudioElements = new WeakSet();
+
+    function prepareAudioElement(el) {
+        if (!el || preparedAudioElements.has(el)) {
+            return;
+        }
+        preparedAudioElements.add(el);
+
+        // Enable CORS before src loads so cross-origin CDN audio (like VK voice messages)
+        // can be amplified above 100% via Web Audio API instead of falling back to limited mode.
+        try {
+            if (!el.crossOrigin) {
+                el.crossOrigin = 'anonymous';
+                debugStats.corsSetCount += 1;
+                flushDebugStats();
+            }
+        } catch {}
+
+        let corsRetried = false;
+        try {
+            el.addEventListener('error', () => {
+                if (
+                    !corsRetried &&
+                    el.crossOrigin === 'anonymous' &&
+                    el.getAttribute(PAGE_AUDIO_ATTR) !== '1'
+                ) {
+                    const failedSrc = el.currentSrc || el.src || '';
+                    if (failedSrc.startsWith('http://') || failedSrc.startsWith('https://')) {
+                        corsRetried = true;
+                        debugStats.corsFallbackCount += 1;
+                        flushDebugStats();
+                        const wasPlaying = !el.paused;
+                        try {
+                            el.removeAttribute('crossorigin');
+                            el.crossOrigin = null;
+                            el.src = failedSrc;
+                            el.load();
+                            if (wasPlaying) {
+                                el.play().catch(() => {});
+                            }
+                        } catch {}
+                    }
+                }
+            }, { passive: true });
+
+            el.addEventListener('playing', () => {
+                if (el.getAttribute(PAGE_AUDIO_ATTR) === '1') {
+                    return;
+                }
+                try {
+                    apply(dispatchEvent, document, [new EventCtor('__vc_play', { detail: el })]);
+                } catch {}
+            }, { passive: true });
+        } catch {}
+    }
 
     function flushDebugStats() {
         try {
@@ -107,13 +166,7 @@
                         ? Reflect.construct(target, [], newTarget)
                         : Reflect.construct(target, args, newTarget);
 
-                    // Enable CORS before src loads so cross-origin CDN audio (like VK voice messages)
-                    // can be amplified above 100% via Web Audio API instead of falling back to limited mode.
-                    try {
-                        if (!el.crossOrigin) {
-                            el.crossOrigin = 'anonymous';
-                        }
-                    } catch {}
+                    prepareAudioElement(el);
 
                     if (hasSrcArg) {
                         try {
@@ -121,40 +174,24 @@
                         } catch {}
                     }
 
-                    let corsRetried = false;
-                    try {
-                        el.addEventListener('error', () => {
-                            if (
-                                !corsRetried &&
-                                el.crossOrigin === 'anonymous' &&
-                                el.getAttribute(PAGE_AUDIO_ATTR) !== '1'
-                            ) {
-                                const failedSrc = el.currentSrc || el.src || '';
-                                if (failedSrc.startsWith('http://') || failedSrc.startsWith('https://')) {
-                                    corsRetried = true;
-                                    try {
-                                        el.removeAttribute('crossorigin');
-                                        el.crossOrigin = null;
-                                        el.src = failedSrc;
-                                        el.load();
-                                    } catch {}
-                                }
-                            }
-                        }, { passive: true });
-
-                        el.addEventListener('playing', () => {
-                            if (el.getAttribute(PAGE_AUDIO_ATTR) === '1') {
-                                return;
-                            }
-                            try {
-                                apply(dispatchEvent, document, [new EventCtor('__vc_play', { detail: el })]);
-                            } catch {}
-                        }, { passive: true });
-                    } catch {}
-
                     return el;
                 }
             });
+        }
+        const docProto = window.Document && window.Document.prototype;
+        if (docProto && typeof docProto.createElement === 'function') {
+            const origCreateElement = docProto.createElement;
+            docProto.createElement = function createElement(tagName, options) {
+                const el = apply(origCreateElement, this, arguments);
+                try {
+                    if (typeof tagName === 'string' && tagName.toLowerCase() === 'audio') {
+                        debugStats.createElementAudioCalls += 1;
+                        flushDebugStats();
+                        prepareAudioElement(el);
+                    }
+                } catch {}
+                return el;
+            };
         }
     } catch {
         // Ignore proxy errors

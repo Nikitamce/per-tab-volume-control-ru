@@ -2384,6 +2384,7 @@ function setupMediaCorsHeaderSupport() {
     }
 
     const requestOrigins = new Map();
+    const filter = { urls: ['<all_urls>'], types: ['media', 'other'] };
 
     try {
         browser.webRequest.onBeforeSendHeaders.addListener(
@@ -2399,7 +2400,7 @@ function setupMediaCorsHeaderSupport() {
                     }
                 }
             },
-            { urls: ['<all_urls>'], types: ['media'] },
+            filter,
             ['requestHeaders']
         );
 
@@ -2411,26 +2412,30 @@ function setupMediaCorsHeaderSupport() {
                 }
 
                 const headers = details.responseHeaders || [];
-                const hasAcao = headers.some(
+                const acaoHeader = headers.find(
                     (h) => h.name && h.name.toLowerCase() === 'access-control-allow-origin'
                 );
-                if (hasAcao) {
+                if (acaoHeader && (acaoHeader.value === '*' || acaoHeader.value === origin)) {
                     return;
                 }
 
-                headers.push({ name: 'Access-Control-Allow-Origin', value: origin });
-                headers.push({ name: 'Access-Control-Allow-Credentials', value: 'true' });
-                return { responseHeaders: headers };
+                const filtered = headers.filter((h) => {
+                    const name = h.name?.toLowerCase();
+                    return name !== 'access-control-allow-origin' && name !== 'access-control-allow-credentials';
+                });
+                filtered.push({ name: 'Access-Control-Allow-Origin', value: origin });
+                filtered.push({ name: 'Access-Control-Allow-Credentials', value: 'true' });
+                return { responseHeaders: filtered };
             },
-            { urls: ['<all_urls>'], types: ['media'] },
+            filter,
             ['blocking', 'responseHeaders']
         );
 
         const clearOrigin = (details) => {
             requestOrigins.delete(details.requestId);
         };
-        browser.webRequest.onCompleted?.addListener(clearOrigin, { urls: ['<all_urls>'], types: ['media'] });
-        browser.webRequest.onErrorOccurred?.addListener(clearOrigin, { urls: ['<all_urls>'], types: ['media'] });
+        browser.webRequest.onCompleted?.addListener(clearOrigin, filter);
+        browser.webRequest.onErrorOccurred?.addListener(clearOrigin, filter);
     } catch (err) {
         console.warn('Media CORS header support unavailable:', err);
     }
