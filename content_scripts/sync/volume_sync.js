@@ -1810,7 +1810,7 @@ window.VolumeControl.VolumeSyncManager = {};
          * @returns {boolean} - Whether the write is held (a mask is up, or a restore is queued)
          */
         holdPageVolumeWrite(element) {
-            if (!element || (element instanceof HTMLAudioElement && !element.isConnected)) {
+            if (!element || element.getAttribute?.('data-vc-page-audio') === '1') {
                 return false;
             }
             const State = window.VolumeControl.State;

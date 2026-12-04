@@ -2372,6 +2372,72 @@ browser.commands?.onCommand?.addListener((command) => {
     });
 });
 
+/**
+ * Add Access-Control-Allow-Origin to cross-origin media responses that lack it
+ * when the browser sent an Origin header (e.g. <audio crossOrigin="anonymous">).
+ * This allows Web Audio amplification (>100%) on sites whose CDN omits CORS headers
+ * (such as VK voice messages on userapi.com / vkuseraudio.net).
+ */
+function setupMediaCorsHeaderSupport() {
+    if (!browser.webRequest?.onBeforeSendHeaders || !browser.webRequest?.onHeadersReceived) {
+        return;
+    }
+
+    const requestOrigins = new Map();
+
+    try {
+        browser.webRequest.onBeforeSendHeaders.addListener(
+            (details) => {
+                const originHeader = details.requestHeaders?.find(
+                    (h) => h.name && h.name.toLowerCase() === 'origin'
+                );
+                if (originHeader?.value) {
+                    requestOrigins.set(details.requestId, originHeader.value);
+                    if (requestOrigins.size > 500) {
+                        const firstKey = requestOrigins.keys().next().value;
+                        requestOrigins.delete(firstKey);
+                    }
+                }
+            },
+            { urls: ['<all_urls>'], types: ['media'] },
+            ['requestHeaders']
+        );
+
+        browser.webRequest.onHeadersReceived.addListener(
+            (details) => {
+                const origin = requestOrigins.get(details.requestId);
+                if (!origin) {
+                    return;
+                }
+
+                const headers = details.responseHeaders || [];
+                const hasAcao = headers.some(
+                    (h) => h.name && h.name.toLowerCase() === 'access-control-allow-origin'
+                );
+                if (hasAcao) {
+                    return;
+                }
+
+                headers.push({ name: 'Access-Control-Allow-Origin', value: origin });
+                headers.push({ name: 'Access-Control-Allow-Credentials', value: 'true' });
+                return { responseHeaders: headers };
+            },
+            { urls: ['<all_urls>'], types: ['media'] },
+            ['blocking', 'responseHeaders']
+        );
+
+        const clearOrigin = (details) => {
+            requestOrigins.delete(details.requestId);
+        };
+        browser.webRequest.onCompleted?.addListener(clearOrigin, { urls: ['<all_urls>'], types: ['media'] });
+        browser.webRequest.onErrorOccurred?.addListener(clearOrigin, { urls: ['<all_urls>'], types: ['media'] });
+    } catch (err) {
+        console.warn('Media CORS header support unavailable:', err);
+    }
+}
+
+setupMediaCorsHeaderSupport();
+
 // Initialize base icon + restore persisted state so toolbar icon doesn't drift.
 (async () => {
     try {

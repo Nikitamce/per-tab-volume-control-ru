@@ -67,7 +67,7 @@
             apply(originalSet, this, [value]);
 
             try {
-                if (this instanceof window.HTMLAudioElement && !this.isConnected) {
+                if (this && typeof this.getAttribute === 'function' && this.getAttribute('data-vc-page-audio') === '1') {
                     return;
                 }
                 if (apply(originalGet, this, []) !== before) {

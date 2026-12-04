@@ -1882,8 +1882,8 @@ window.VolumeControl.Main = {};
         // A temporary-source retry owns the retry scope once it is scheduled, and runs without the flag.
         const retryOptions = { ...options, preserveRetryScope: false };
         const elementInfo = `${element.tagName}#${element.id || 'no-id'}`;
-        if (element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') {
-            verbose(`[Main] ${elementInfo} is off-DOM crossOrigin <audio>, skipping setup`);
+        if (element.getAttribute?.('data-vc-page-audio') === '1') {
+            verbose(`[Main] ${elementInfo} is owned by page AudioContext, skipping setup`);
             return null;
         }
         
@@ -3131,8 +3131,8 @@ window.VolumeControl.Main = {};
      */
     function handleElementDiscovered(element, source) {
         const elementInfo = `${element.tagName}#${element.id || 'no-id'}`;
-        if (element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') {
-            verbose(`[Main] ${elementInfo} is off-DOM crossOrigin <audio>, ignoring discovery (${source})`);
+        if (element.getAttribute?.('data-vc-page-audio') === '1') {
+            verbose(`[Main] ${elementInfo} is owned by page AudioContext, ignoring discovery (${source})`);
             return;
         }
         verbose(`[Main] Element discovered: ${elementInfo} (via ${source})`);
@@ -4011,6 +4011,15 @@ window.VolumeControl.Main = {};
             State.webAudioActive = true;
             syncWebAudioGain();
             window.VolumeControl.notifyPopupOfStatusChange?.();
+        }, { passive: true });
+        document.addEventListener('__vc_page_media_source', (event) => {
+            const mediaEl = event?.detail;
+            if (mediaEl instanceof HTMLMediaElement) {
+                const stateManager = getElementStateManager();
+                if (stateManager?.get(mediaEl)) {
+                    cleanupElement(mediaEl);
+                }
+            }
         }, { passive: true });
         try {
             document.dispatchEvent(new CustomEvent('__vc_webaudio_ping'));

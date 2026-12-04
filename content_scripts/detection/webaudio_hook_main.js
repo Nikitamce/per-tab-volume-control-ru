@@ -1,16 +1,24 @@
 /**
- * MAIN-world Web Audio API hook.
+ * MAIN-world Web Audio API & Audio constructor hook.
  *
- * Intercepts AudioNode.prototype.connect when connecting to an AudioDestinationNode
- * so that sites playing audio purely via Web Audio API (e.g. VK voice messages)
- * can have their volume and mute controlled by the extension.
+ * 1. Intercepts AudioNode.prototype.connect when connecting to an AudioDestinationNode
+ *    so sites playing audio purely via Web Audio API can have their volume controlled.
+ * 2. Intercepts AudioContext.prototype.createMediaElementSource to mark media elements
+ *    already owned by the page / userscripts (like VOT on YouTube) so VC ignores them
+ *    and never conflicts with their audio graph or overwrites their .volume.
+ * 3. Wraps window.Audio to set crossOrigin="anonymous" before loading (paired with the
+ *    background media CORS header helper, with automatic error fallback) and announce
+ *    off-DOM <audio> playback (such as VK voice messages) so VC can amplify them >100%.
  */
 (function () {
     'use strict';
 
     const WEBAUDIO_ACTIVE_EVENT = '__vc_webaudio_active';
     const WEBAUDIO_SET_GAIN_EVENT = '__vc_webaudio_set_gain';
+    const PAGE_MEDIA_SOURCE_EVENT = '__vc_page_media_source';
+    const PAGE_AUDIO_ATTR = 'data-vc-page-audio';
     const HOOK_MARK = Symbol.for('perTabVolumeControl.webAudioHook');
+    const MES_HOOK_MARK = Symbol.for('perTabVolumeControl.mesHook');
 
     const AudioNodeProto = window.AudioNode && window.AudioNode.prototype;
     const AudioDestinationCtor = window.AudioDestinationNode;
@@ -34,6 +42,7 @@
     const debugStats = {
         audioCtxCreated: 0,
         audioCtorCalls: 0,
+        pageMediaSources: 0,
         connectCalls: 0,
         connectTargets: {}
     };
@@ -48,10 +57,36 @@
         }
     }
 
+    function hookCreateMediaElementSource(Ctor) {
+        const proto = Ctor && Ctor.prototype;
+        if (!proto || typeof proto.createMediaElementSource !== 'function' || proto.createMediaElementSource[MES_HOOK_MARK] === true) {
+            return;
+        }
+        const origCreateMES = proto.createMediaElementSource;
+        const wrappedCreateMES = function createMediaElementSource(mediaElement) {
+            if (mediaElement) {
+                debugStats.pageMediaSources += 1;
+                flushDebugStats();
+                try {
+                    mediaElement.setAttribute(PAGE_AUDIO_ATTR, '1');
+                } catch {}
+                try {
+                    apply(dispatchEvent, document, [new EventCtor(PAGE_MEDIA_SOURCE_EVENT, { detail: mediaElement })]);
+                } catch {}
+            }
+            return apply(origCreateMES, this, [mediaElement]);
+        };
+        Object.defineProperty(wrappedCreateMES, MES_HOOK_MARK, { value: true });
+        try {
+            proto.createMediaElementSource = wrappedCreateMES;
+        } catch {}
+    }
+
     try {
         for (const key of ['AudioContext', 'webkitAudioContext']) {
             const Orig = window[key];
             if (typeof Orig === 'function') {
+                hookCreateMediaElementSource(Orig);
                 window[key] = new Proxy(Orig, {
                     construct(target, args, newTarget) {
                         debugStats.audioCtxCreated += 1;
@@ -66,14 +101,57 @@
                 construct(target, args, newTarget) {
                     debugStats.audioCtorCalls += 1;
                     flushDebugStats();
-                    const el = Reflect.construct(target, args, newTarget);
+
+                    const hasSrcArg = args.length > 0 && typeof args[0] === 'string' && args[0].length > 0;
+                    const el = hasSrcArg
+                        ? Reflect.construct(target, [], newTarget)
+                        : Reflect.construct(target, args, newTarget);
+
+                    // Enable CORS before src loads so cross-origin CDN audio (like VK voice messages)
+                    // can be amplified above 100% via Web Audio API instead of falling back to limited mode.
                     try {
+                        if (!el.crossOrigin) {
+                            el.crossOrigin = 'anonymous';
+                        }
+                    } catch {}
+
+                    if (hasSrcArg) {
+                        try {
+                            el.src = args[0];
+                        } catch {}
+                    }
+
+                    let corsRetried = false;
+                    try {
+                        el.addEventListener('error', () => {
+                            if (
+                                !corsRetried &&
+                                el.crossOrigin === 'anonymous' &&
+                                el.getAttribute(PAGE_AUDIO_ATTR) !== '1'
+                            ) {
+                                const failedSrc = el.currentSrc || el.src || '';
+                                if (failedSrc.startsWith('http://') || failedSrc.startsWith('https://')) {
+                                    corsRetried = true;
+                                    try {
+                                        el.removeAttribute('crossorigin');
+                                        el.crossOrigin = null;
+                                        el.src = failedSrc;
+                                        el.load();
+                                    } catch {}
+                                }
+                            }
+                        }, { passive: true });
+
                         el.addEventListener('playing', () => {
+                            if (el.getAttribute(PAGE_AUDIO_ATTR) === '1') {
+                                return;
+                            }
                             try {
                                 apply(dispatchEvent, document, [new EventCtor('__vc_play', { detail: el })]);
                             } catch {}
                         }, { passive: true });
                     } catch {}
+
                     return el;
                 }
             });

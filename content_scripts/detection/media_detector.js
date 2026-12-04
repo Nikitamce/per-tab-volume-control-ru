@@ -80,12 +80,12 @@ window.VolumeControl.MediaDetector = {};
                     return;
                 }
                 // Pages can dispatch this event too: only ever act on a real media element.
-                // Ignore off-DOM <audio> with crossOrigin="anonymous" (e.g. VOT Web Audio players).
+                // Ignore media elements already owned by a page/userscript AudioContext (e.g. VOT).
                 if (!(element instanceof HTMLMediaElement)) {
                     return;
                 }
-                if (element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') {
-                    window.VolumeControl.logDiagnostic?.('ignored-offdom-audio', {
+                if (element.getAttribute?.('data-vc-page-audio') === '1') {
+                    window.VolumeControl.logDiagnostic?.('ignored-page-owned-audio', {
                         src: element.currentSrc || element.src || '',
                         paused: element.paused,
                         volume: element.volume,
@@ -102,7 +102,7 @@ window.VolumeControl.MediaDetector = {};
                     if (
                         this.isStarted &&
                         generation === this.startGeneration &&
-                        !(element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') &&
+                        element.getAttribute?.('data-vc-page-audio') !== '1' &&
                         !this.isTracked(element)
                     ) {
                         this.notifyDiscovered(element, 'play-interception');

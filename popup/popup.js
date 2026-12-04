@@ -1095,10 +1095,16 @@ async function handleCopyDiagnostics() {
                             isConnected: el?.isConnected,
                             paused: el?.paused,
                             volume: el?.volume,
+                            src: (el?.currentSrc || el?.src || '').slice(0, 120),
+                            crossOrigin: el?.crossOrigin ?? null,
+                            pageOwned: el?.getAttribute?.('data-vc-page-audio') === '1',
                             state: sd?.state,
+                            errorType: sd?.errorType || null,
+                            errorMessage: sd?.errorMessage || null,
                             sourceType: sd?.sourceType,
                             passthroughMode: Boolean(sd?.passthroughMode),
                             corsBlocked: Boolean(sd?.corsBlocked),
+                            inCorsSet: Boolean(stateManager?.isCorsBlocked?.(el)),
                             lastAppliedVolume: sd?.lastAppliedVolume
                         });
                     });
