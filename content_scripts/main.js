@@ -1882,8 +1882,8 @@ window.VolumeControl.Main = {};
         // A temporary-source retry owns the retry scope once it is scheduled, and runs without the flag.
         const retryOptions = { ...options, preserveRetryScope: false };
         const elementInfo = `${element.tagName}#${element.id || 'no-id'}`;
-        if (element instanceof HTMLAudioElement && !element.isConnected) {
-            verbose(`[Main] ${elementInfo} is off-DOM <audio>, skipping setup`);
+        if (element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') {
+            verbose(`[Main] ${elementInfo} is off-DOM crossOrigin <audio>, skipping setup`);
             return null;
         }
         
@@ -3131,8 +3131,8 @@ window.VolumeControl.Main = {};
      */
     function handleElementDiscovered(element, source) {
         const elementInfo = `${element.tagName}#${element.id || 'no-id'}`;
-        if (element instanceof HTMLAudioElement && !element.isConnected) {
-            verbose(`[Main] ${elementInfo} is off-DOM <audio>, ignoring discovery (${source})`);
+        if (element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') {
+            verbose(`[Main] ${elementInfo} is off-DOM crossOrigin <audio>, ignoring discovery (${source})`);
             return;
         }
         verbose(`[Main] Element discovered: ${elementInfo} (via ${source})`);

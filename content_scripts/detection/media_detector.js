@@ -80,11 +80,11 @@ window.VolumeControl.MediaDetector = {};
                     return;
                 }
                 // Pages can dispatch this event too: only ever act on a real media element.
-                // Ignore off-DOM <audio> elements (e.g. Web Audio players like VOT), but record for diagnostics.
+                // Ignore off-DOM <audio> with crossOrigin="anonymous" (e.g. VOT Web Audio players).
                 if (!(element instanceof HTMLMediaElement)) {
                     return;
                 }
-                if (element instanceof HTMLAudioElement && !element.isConnected) {
+                if (element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') {
                     window.VolumeControl.logDiagnostic?.('ignored-offdom-audio', {
                         src: element.currentSrc || element.src || '',
                         paused: element.paused,
@@ -102,7 +102,7 @@ window.VolumeControl.MediaDetector = {};
                     if (
                         this.isStarted &&
                         generation === this.startGeneration &&
-                        !(element instanceof HTMLAudioElement && !element.isConnected) &&
+                        !(element instanceof HTMLAudioElement && !element.isConnected && element.crossOrigin === 'anonymous') &&
                         !this.isTracked(element)
                     ) {
                         this.notifyDiscovered(element, 'play-interception');

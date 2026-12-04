@@ -66,7 +66,15 @@
                 construct(target, args, newTarget) {
                     debugStats.audioCtorCalls += 1;
                     flushDebugStats();
-                    return Reflect.construct(target, args, newTarget);
+                    const el = Reflect.construct(target, args, newTarget);
+                    try {
+                        el.addEventListener('playing', () => {
+                            try {
+                                apply(dispatchEvent, document, [new EventCtor('__vc_play', { detail: el })]);
+                            } catch {}
+                        }, { passive: true });
+                    } catch {}
+                    return el;
                 }
             });
         }
