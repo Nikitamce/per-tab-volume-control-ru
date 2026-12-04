@@ -91,7 +91,7 @@
     }, { passive: true });
 
     document.addEventListener(WEBAUDIO_SET_GAIN_EVENT, (event) => {
-        const nextGain = Number(event?.detail?.gain);
+        const nextGain = Number(event && event.detail);
         if (!Number.isFinite(nextGain)) {
             return;
         }

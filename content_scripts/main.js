@@ -3995,7 +3995,7 @@ window.VolumeControl.Main = {};
             ? 1.0
             : (State.currentMutedState ? 0 : Math.max(0, Math.min(5, (State.currentVolumePercent ?? 100) / 100)));
         try {
-            document.dispatchEvent(new CustomEvent('__vc_webaudio_set_gain', { detail: { gain } }));
+            document.dispatchEvent(new CustomEvent('__vc_webaudio_set_gain', { detail: gain }));
         } catch {
             // Ignore
         }
