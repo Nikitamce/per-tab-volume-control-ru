@@ -4012,6 +4012,11 @@ window.VolumeControl.Main = {};
             syncWebAudioGain();
             window.VolumeControl.notifyPopupOfStatusChange?.();
         }, { passive: true });
+        try {
+            document.dispatchEvent(new CustomEvent('__vc_webaudio_ping'));
+        } catch {
+            // Ignore
+        }
 
         // Start media detection
         if (MediaDetector) {

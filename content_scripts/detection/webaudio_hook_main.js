@@ -80,6 +80,16 @@
         return;
     }
 
+    document.addEventListener('__vc_webaudio_ping', () => {
+        if (activeGains.size > 0) {
+            try {
+                apply(dispatchEvent, document, [new EventCtor(WEBAUDIO_ACTIVE_EVENT, { detail: { active: true } })]);
+            } catch {
+                // Best effort
+            }
+        }
+    }, { passive: true });
+
     document.addEventListener(WEBAUDIO_SET_GAIN_EVENT, (event) => {
         const nextGain = Number(event?.detail?.gain);
         if (!Number.isFinite(nextGain)) {
