@@ -45,11 +45,15 @@ jobs:
           cp "dist/${ZIP_NAME}" "dist/${XPI_NAME}"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.meta.outputs.version }}
-          name: Per-Tab Volume Control v${{ steps.meta.outputs.version }}
-          generate_release_notes: true
-          files: |
-            dist/per-tab-volume-control-${{ steps.meta.outputs.version }}.zip
-            dist/per-tab-volume-control-${{ steps.meta.outputs.version }}.xpi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "Per-Tab Volume Control ${TAG}" \
+              --generate-notes
+          fi
