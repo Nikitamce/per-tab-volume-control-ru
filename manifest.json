@@ -76,7 +76,8 @@
       ],
       "js": [
         "content_scripts/detection/play_hook_main.js",
-        "content_scripts/detection/volume_hook_main.js"
+        "content_scripts/detection/volume_hook_main.js",
+        "content_scripts/detection/webaudio_hook_main.js"
       ],
       "run_at": "document_start",
       "all_frames": true,

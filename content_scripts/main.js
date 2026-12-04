@@ -885,11 +885,13 @@ window.VolumeControl.Main = {};
 
         if (!nextEnabled) {
             disableExtensionProcessing();
+            syncWebAudioGain();
             log('[Main] Extension sound control disabled');
             return;
         }
 
         enableExtensionProcessing();
+        syncWebAudioGain();
         log('[Main] Extension sound control enabled');
     }
 
@@ -3695,9 +3697,11 @@ window.VolumeControl.Main = {};
         );
 
         if (State.extensionEnabled === false) {
+            syncWebAudioGain();
             log(`[Main] Saved volume ${volumePercent}% while extension sound control is disabled`);
             return;
         }
+        syncWebAudioGain();
         
         let activeCount = 0;
         let corsCount = 0;
@@ -3859,9 +3863,11 @@ window.VolumeControl.Main = {};
         State.muteHasBeenSet = State.currentMutedState;
 
         if (State.extensionEnabled === false) {
+            syncWebAudioGain();
             log(`[Main] Saved mute state while extension sound control is disabled: muted=${State.currentMutedState}`);
             return;
         }
+        syncWebAudioGain();
 
         // Native mute needs no audio graph, so every tracked element takes the command,
         // including autoplay media whose capture is still waiting for a user gesture.
@@ -3983,11 +3989,29 @@ window.VolumeControl.Main = {};
     /**
      * Initialize the extension
      */
+    function syncWebAudioGain() {
+        const State = getState();
+        const gain = State.extensionEnabled === false
+            ? 1.0
+            : (State.currentMutedState ? 0 : Math.max(0, Math.min(5, (State.currentVolumePercent ?? 100) / 100)));
+        try {
+            document.dispatchEvent(new CustomEvent('__vc_webaudio_set_gain', { detail: { gain } }));
+        } catch {
+            // Ignore
+        }
+    }
+
     function initialize() {
         log('[Main] Initializing Volume Control Extension');
 
         const MediaDetector = getMediaDetector();
         const State = getState();
+
+        document.addEventListener('__vc_webaudio_active', () => {
+            State.webAudioActive = true;
+            syncWebAudioGain();
+            window.VolumeControl.notifyPopupOfStatusChange?.();
+        }, { passive: true });
 
         // Start media detection
         if (MediaDetector) {
