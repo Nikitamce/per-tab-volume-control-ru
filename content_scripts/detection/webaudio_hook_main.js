@@ -266,7 +266,7 @@
         if (!Number.isFinite(nextGain)) {
             return;
         }
-        currentGain = Math.max(0, Math.min(5, nextGain));
+        currentGain = Math.max(0, Math.min(20, nextGain));
         activeGains.forEach((gainNode) => {
             try {
                 const ctx = gainNode.context;

@@ -9,6 +9,7 @@ window.Popup.UIManager = {
     lastStatusRenderArgs: null,
     // Whether the last status render left the main controls live (false for error and checking).
     controlsEnabled: true,
+    boostRangeEnabled: false,
 
     t: function(key, subs) {
         return globalThis.VCI18n?.t?.(key, subs) ?? key;
@@ -25,10 +26,12 @@ window.Popup.UIManager = {
 
         this.uiElements.slider = document.getElementById('slider');
         this.uiElements.sliderProgress = document.querySelector('.slider-progress');
+        this.uiElements.sliderLabels = Array.from(document.querySelectorAll('.slider-label'));
         this.uiElements.volumeInput = document.querySelector('.volume-input');
         this.uiElements.incrementButton = document.querySelector('.volume-button[data-action="increment"]');
         this.uiElements.decrementButton = document.querySelector('.volume-button[data-action="decrement"]');
         this.uiElements.resetVolumeButton = document.getElementById('reset-volume');
+        this.uiElements.boostRangeToggle = document.getElementById('boost-range-toggle');
         this.uiElements.volumeContainer = document.querySelector('.volume-container');
         this.uiElements.audioSettingsRow = document.getElementById('audio-settings-row');
         this.uiElements.audioSettingsNote = document.getElementById('audio-settings-note');
@@ -251,6 +254,34 @@ window.Popup.UIManager = {
         this.uiElements.shortcutsList.appendChild(shortcutsFragment);
     },
 
+    getSliderMaxVolume: function() {
+        const Constants = window.Popup?.Constants || {};
+        const standardMax = Constants.STANDARD_MAX_VOLUME || 500;
+        const boostMax = Constants.MAX_VOLUME || 2000;
+        return this.boostRangeEnabled ? boostMax : standardMax;
+    },
+
+    setBoostRangeMode: function(enabled) {
+        const nextEnabled = Boolean(enabled);
+        this.boostRangeEnabled = nextEnabled;
+        const sliderMax = this.getSliderMaxVolume();
+        if (this.uiElements.slider) {
+            this.uiElements.slider.max = String(sliderMax);
+        }
+        if (this.uiElements.boostRangeToggle) {
+            this.uiElements.boostRangeToggle.classList.toggle('active', nextEnabled);
+            this.uiElements.boostRangeToggle.setAttribute('aria-pressed', nextEnabled ? 'true' : 'false');
+        }
+        const labels = nextEnabled ? [0, 400, 800, 1200, 1600, 2000] : [0, 100, 200, 300, 400, 500];
+        if (Array.isArray(this.uiElements.sliderLabels)) {
+            this.uiElements.sliderLabels.forEach((el, idx) => {
+                if (labels[idx] !== undefined) {
+                    el.textContent = String(labels[idx]);
+                }
+            });
+        }
+    },
+
     updateUI: function(statusObject, options = {}) {
         const Constants = window.Popup?.Constants || {};
         const Utils = window.Popup?.Utils;
@@ -295,10 +326,15 @@ window.Popup.UIManager = {
             && document.activeElement === this.uiElements.volumeInput;
 
         if (!preserveVolumeControls && !volumeInputFocused) {
+            const standardMax = Constants.STANDARD_MAX_VOLUME || 500;
+            if (clampedVolume > standardMax && !this.boostRangeEnabled) {
+                this.setBoostRangeMode(true);
+            }
+            const sliderMax = this.getSliderMaxVolume();
             if (this.uiElements.slider) this.uiElements.slider.value = clampedVolume;
             if (this.uiElements.volumeInput) this.uiElements.volumeInput.value = clampedVolume;
             if (this.uiElements.sliderProgress) {
-                const progressPercent = (clampedVolume / MAX_VOLUME) * 100;
+                const progressPercent = Math.min(100, (clampedVolume / sliderMax) * 100);
                 this.uiElements.sliderProgress.style.width = `${progressPercent}%`;
             }
         }

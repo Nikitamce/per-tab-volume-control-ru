@@ -690,7 +690,8 @@ async function saveAndBroadcastGlobalBalance(patch, options = {}) {
 // --- Event Handlers ---
 
 function snapVolumeToNearest(value, threshold = VOLUME_SNAP_THRESHOLD) {
-    const thresholdValue = (threshold / 100) * MAX_VOLUME;
+    const sliderMax = UIManager.getSliderMaxVolume?.() || 500;
+    const thresholdValue = (threshold / 100) * sliderMax;
     let nearestSnap = VOLUME_SNAP_POINTS[0];
     let minDistance = Math.abs(value - nearestSnap);
     
@@ -720,10 +721,15 @@ function handleVolumeChange(newValue, shouldSnap = true, source = 'popup:unknown
 }
 
 function setVolumeWidgets(volume) {
+    const standardMax = Constants.STANDARD_MAX_VOLUME || 500;
+    if (volume > standardMax && !UIManager.boostRangeEnabled) {
+        UIManager.setBoostRangeMode(true);
+    }
+    const sliderMax = UIManager.getSliderMaxVolume?.() || MAX_VOLUME;
     if (UIManager.uiElements.slider) UIManager.uiElements.slider.value = volume;
     if (UIManager.uiElements.volumeInput) UIManager.uiElements.volumeInput.value = volume;
     if (UIManager.uiElements.sliderProgress) {
-        const progressPercent = (volume / MAX_VOLUME) * 100;
+        const progressPercent = Math.min(100, (volume / sliderMax) * 100);
         UIManager.uiElements.sliderProgress.style.width = `${progressPercent}%`;
     }
 }
@@ -980,7 +986,20 @@ function handleResetCompressor() {
 }
 
 function handleResetVolume() {
+    UIManager.setBoostRangeMode(false);
     handleVolumeChange(DEFAULT_VOLUME, true, 'popup:reset');
+}
+
+function handleBoostRangeToggle() {
+    const nextBoost = !UIManager.boostRangeEnabled;
+    UIManager.setBoostRangeMode(nextBoost);
+    const currentValue = parseInt(UIManager.uiElements.volumeInput?.value ?? UIManager.uiElements.slider?.value ?? DEFAULT_VOLUME, 10);
+    const standardMax = Constants.STANDARD_MAX_VOLUME || 500;
+    if (!nextBoost && currentValue > standardMax) {
+        handleVolumeChange(standardMax, false, 'popup:boost-range-off');
+    } else {
+        setVolumeWidgets(currentValue);
+    }
 }
 
 async function handleDefaultCompressionPreferenceChange() {
@@ -1222,8 +1241,9 @@ async function handleExtensionEnabledPreferenceChange() {
 }
 
 function handleVolumeAdjustInitial(direction) {
-    const currentValue = parseInt(UIManager.uiElements.slider?.value ?? DEFAULT_VOLUME, 10);
-    handleVolumeChange(currentValue + (10 * direction), false, 'popup:button-initial');
+    const currentValue = parseInt(UIManager.uiElements.volumeInput?.value ?? UIManager.uiElements.slider?.value ?? DEFAULT_VOLUME, 10);
+    const initialStep = currentValue >= 500 && direction > 0 ? 50 : (currentValue > 500 && direction < 0 ? 50 : 10);
+    handleVolumeChange(currentValue + (initialStep * direction), false, 'popup:button-initial');
 
     currentVolumeAdjustDirection = direction;
     currentVolumeAdjustInterval = INITIAL_VOLUME_ADJUST_INTERVAL_MS;
@@ -1231,8 +1251,9 @@ function handleVolumeAdjustInitial(direction) {
     clearTimeout(volumeAdjustTimer);
 
     const tickRepeat = () => {
-        const currentVal = parseInt(UIManager.uiElements.slider?.value ?? DEFAULT_VOLUME, 10);
-        handleVolumeChange(currentVal + (VOLUME_ADJUST_STEP * currentVolumeAdjustDirection), false, 'popup:button-repeat');
+        const currentVal = parseInt(UIManager.uiElements.volumeInput?.value ?? UIManager.uiElements.slider?.value ?? DEFAULT_VOLUME, 10);
+        const step = currentVal >= 500 ? 25 : VOLUME_ADJUST_STEP;
+        handleVolumeChange(currentVal + (step * currentVolumeAdjustDirection), false, 'popup:button-repeat');
         currentVolumeAdjustInterval = Math.max(
             MIN_VOLUME_ADJUST_INTERVAL_MS,
             currentVolumeAdjustInterval - VOLUME_ADJUST_INTERVAL_DECREMENT
@@ -1433,6 +1454,7 @@ function setupEventListeners() {
     }
     
     UIManager.uiElements.resetVolumeButton?.addEventListener('click', handleResetVolume);
+    UIManager.uiElements.boostRangeToggle?.addEventListener('click', handleBoostRangeToggle);
     
     if (UIManager.uiElements.incrementButton) {
         UIManager.uiElements.incrementButton.addEventListener('mousedown', (e) => {

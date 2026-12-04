@@ -44,7 +44,7 @@
       </div>
       <div class="volume-controls-group">
         <div class="volume-input-container">
-          <input type="number" class="volume-input" min="0" max="500" step="1" value="100" aria-label="Volume percentage" data-i18n-aria-label="popup.volume.inputAria">
+          <input type="number" class="volume-input" min="0" max="2000" step="1" value="100" aria-label="Volume percentage" data-i18n-aria-label="popup.volume.inputAria">
           <div class="percent-symbol" aria-hidden="true">%</div>
         </div>
         <div class="volume-buttons">
@@ -53,7 +53,10 @@
         </div>
       </div>
     </div>
-    <button id="reset-volume" class="reset-button" type="button" data-i18n="popup.volume.reset">Reset Volume</button>
+    <div class="reset-actions-row">
+      <button id="reset-volume" class="reset-button" type="button" data-i18n="popup.volume.reset">Reset Volume</button>
+      <button id="boost-range-toggle" class="boost-range-button" type="button" title="Временное усиление до 2000%" aria-pressed="false">⚡ 2000%</button>
+    </div>
     <div class="audio-settings-row" id="audio-settings-row">
       <label class="compact-check audio-settings-mono" id="mono-toggle-label" for="mono-toggle">
         <span class="audio-settings-label-group">

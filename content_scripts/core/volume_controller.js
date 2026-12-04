@@ -22,7 +22,7 @@ window.VolumeControl.VolumeController = {};
      * @returns {Object} - { nativeVolume: 0-1, gainMultiplier: 0-5 }
      */
     function calculateVolumeLevels(volumePercent) {
-        const clamped = Math.max(0, Math.min(500, volumePercent));
+        const clamped = Math.max(0, Math.min(2000, volumePercent));
         
         if (clamped <= 100) {
             // Up to 100%: use native volume only, gain at 1.0
@@ -139,7 +139,7 @@ window.VolumeControl.VolumeController = {};
         if (!gainNode || !audioContext) return;
         
         try {
-            const clamped = Math.max(0, Math.min(5, gain));
+            const clamped = Math.max(0, Math.min(20, gain));
             const mask = stateData.gainMask;
             if (mask && mask.node === gainNode) {
                 // This node is held by a page-write mask: the new gain becomes the one the

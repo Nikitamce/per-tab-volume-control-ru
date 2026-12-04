@@ -8,7 +8,7 @@ window.VolumeControl = window.VolumeControl || {};
 // Volume Range Constants
 // ============================================
 window.VolumeControl.MIN_VOLUME = 0;
-window.VolumeControl.MAX_VOLUME = 500;
+window.VolumeControl.MAX_VOLUME = 2000;
 window.VolumeControl.DEFAULT_VOLUME = 100;
 
 // ============================================

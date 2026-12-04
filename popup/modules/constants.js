@@ -9,7 +9,8 @@ const PopupProtocol = globalThis.VCProtocol;
 window.Popup.Constants = {
     // Volume Range
     MIN_VOLUME: 0,
-    MAX_VOLUME: 500,
+    MAX_VOLUME: 2000,
+    STANDARD_MAX_VOLUME: 500,
     DEFAULT_VOLUME: 100,
 
     // Audio Settings Defaults
@@ -33,7 +34,7 @@ window.Popup.Constants = {
     SETTINGS_SAVE_DEBOUNCE_MS: 160,
     
     // Volume Snapping
-    VOLUME_SNAP_POINTS: [0, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500],
+    VOLUME_SNAP_POINTS: [0, 25, 50, 75, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800, 1000, 1200, 1500, 1600, 2000],
     VOLUME_SNAP_THRESHOLD: 3,
     VOLUME_SNAP_THRESHOLD_STRICT: 1.5,
     

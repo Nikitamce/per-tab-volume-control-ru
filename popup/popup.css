@@ -347,8 +347,8 @@ option {
   position: relative;
 }
 .volume-input {
-  width: 50px;
-  padding: 5px 18px 5px 8px;
+  width: 58px;
+  padding: 5px 18px 5px 6px;
   text-align: left;
   font-size: 14px;
   border: 1px solid var(--border);
@@ -598,6 +598,47 @@ input:checked + .toggle-slider:before {
   background: var(--border);
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.reset-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reset-actions-row .reset-button {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.boost-range-button {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.boost-range-button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.boost-range-button.active {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: #1e1e1e;
+}
+
+.boost-range-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .audio-settings-row {

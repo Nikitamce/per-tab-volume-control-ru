@@ -1,7 +1,7 @@
 (function(root) {
     const CONSTANTS = Object.freeze({
         MIN_VOLUME: 0,
-        MAX_VOLUME: 500,
+        MAX_VOLUME: 2000,
         DEFAULT_VOLUME: 100,
         DEFAULT_MONO_ENABLED: false,
         DEFAULT_BALANCE: 0,
