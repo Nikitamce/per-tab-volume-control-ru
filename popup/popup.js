@@ -1055,6 +1055,90 @@ function handleDefaultBalancePreferenceChange(commitImmediately = false) {
     scheduleExtensionPreferenceSave({ defaultBalance: balance });
 }
 
+async function handleCopyDiagnostics() {
+    const btn = document.getElementById('copy-diagnostics-button');
+    const report = {
+        timestamp: new Date().toISOString(),
+        tabId: currentTabId,
+        siteKey: currentTabSiteKey,
+        popupStatus: latestStatusSnapshot,
+        frames: []
+    };
+
+    try {
+        if (currentTabId) {
+            const results = await browser.scripting.executeScript({
+                target: { tabId: currentTabId, allFrames: true },
+                func: () => {
+                    const vc = window.VolumeControl;
+                    const state = vc?.State;
+                    const stateManager = vc?.elementStateManager;
+                    const domMedia = Array.from(document.querySelectorAll('video, audio')).map((el) => ({
+                        tag: el.tagName,
+                        id: el.id || '',
+                        className: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
+                        isConnected: el.isConnected,
+                        paused: el.paused,
+                        ended: el.ended,
+                        muted: el.muted,
+                        volume: el.volume,
+                        currentTime: Number(el.currentTime?.toFixed?.(2) ?? 0),
+                        readyState: el.readyState,
+                        src: (el.currentSrc || el.src || '').slice(0, 120),
+                        hasSrcObject: Boolean(el.srcObject),
+                        crossOrigin: el.crossOrigin
+                    }));
+                    const tracked = [];
+                    stateManager?.elements?.forEach?.((sd, el) => {
+                        tracked.push({
+                            tag: el?.tagName,
+                            isConnected: el?.isConnected,
+                            paused: el?.paused,
+                            volume: el?.volume,
+                            state: sd?.state,
+                            sourceType: sd?.sourceType,
+                            passthroughMode: Boolean(sd?.passthroughMode),
+                            corsBlocked: Boolean(sd?.corsBlocked),
+                            lastAppliedVolume: sd?.lastAppliedVolume
+                        });
+                    });
+                    return {
+                        url: window.location.href,
+                        isTop: window.self === window.top,
+                        vcLoaded: Boolean(vc),
+                        state: state ? {
+                            extensionEnabled: state.extensionEnabled,
+                            currentVolumePercent: state.currentVolumePercent,
+                            volumeHasBeenSet: state.volumeHasBeenSet,
+                            currentMutedState: state.currentMutedState,
+                            sharedAudioContextState: state.sharedAudioContext?.state || null
+                        } : null,
+                        domMedia,
+                        tracked,
+                        recentDiagnostics: vc?.getRecentDiagnostics?.() || []
+                    };
+                }
+            });
+            report.frames = (results || []).map((r) => r.result).filter(Boolean);
+        }
+    } catch (err) {
+        report.error = err?.message || String(err);
+    }
+
+    try {
+        await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+        if (btn) {
+            btn.textContent = '✓';
+            setTimeout(() => { btn.textContent = '📋'; }, 2000);
+        }
+    } catch (err) {
+        if (btn) {
+            btn.textContent = '!';
+            setTimeout(() => { btn.textContent = '📋'; }, 2000);
+        }
+    }
+}
+
 async function handleSiteEnabledPreferenceChange() {
     if (!currentTabSiteKey) {
         return;
@@ -1384,6 +1468,7 @@ function setupEventListeners() {
     UIManager.uiElements.themeButton?.addEventListener('click', handleThemeToggle);
     UIManager.uiElements.compactToggle?.addEventListener('click', handleCompactToggleClick);
     UIManager.uiElements.settingsButton?.addEventListener('click', handleSettingsButtonClick);
+    document.getElementById('copy-diagnostics-button')?.addEventListener('click', handleCopyDiagnostics);
     UIManager.uiElements.settingsBackButton?.addEventListener('click', handleSettingsBack);
     UIManager.uiElements.shortcutsBackButton?.addEventListener('click', handleShortcutsBack);
     UIManager.uiElements.openShortcutsButton?.addEventListener('click', handleShortcutsOpen);

@@ -80,12 +80,21 @@ window.VolumeControl.MediaDetector = {};
                     return;
                 }
                 // Pages can dispatch this event too: only ever act on a real media element.
-                // Ignore off-DOM <audio> elements (e.g. Web Audio players like VOT).
-                if (
-                    !(element instanceof HTMLMediaElement) ||
-                    (element instanceof HTMLAudioElement && !element.isConnected) ||
-                    this.isTracked(element)
-                ) {
+                // Ignore off-DOM <audio> elements (e.g. Web Audio players like VOT), but record for diagnostics.
+                if (!(element instanceof HTMLMediaElement)) {
+                    return;
+                }
+                if (element instanceof HTMLAudioElement && !element.isConnected) {
+                    window.VolumeControl.logDiagnostic?.('ignored-offdom-audio', {
+                        src: element.currentSrc || element.src || '',
+                        paused: element.paused,
+                        volume: element.volume,
+                        muted: element.muted,
+                        crossOrigin: element.crossOrigin
+                    });
+                    return;
+                }
+                if (this.isTracked(element)) {
                     return;
                 }
 

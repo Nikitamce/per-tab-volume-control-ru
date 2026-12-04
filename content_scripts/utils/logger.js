@@ -707,6 +707,7 @@ Object.defineProperty(window.VolumeControl, 'DEBUG_LEVEL', {
     }
 });
 
+window.VolumeControl.getRecentDiagnostics = () => recentDiagnostics.slice(-50);
 window.vcDump = window.VolumeControl.dumpState;
 window.vcEvents = () => recentVolumeEvents.slice();
 window.vcDiagnostics = () => recentDiagnostics.slice();
